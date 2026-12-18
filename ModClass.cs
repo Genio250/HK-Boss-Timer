@@ -3,6 +3,7 @@ using Modding;
 using Satchel;
 using System.Collections;
 using System.Linq;
+using System.Reflection;
 using UnityEngine;
 
 namespace BossTimer
@@ -10,10 +11,16 @@ namespace BossTimer
     public class BossTimer : Mod
     {
         public BossTimer() : base("Boss Timer") { }
-        public override string GetVersion() => "1.0";
+        public override string GetVersion() => "1.1";
         public override void Initialize()
         {
             UnityEngine.SceneManagement.SceneManager.activeSceneChanged += SceneChanged;
+            //ModHooks.HeroUpdateHook += Hotkeys;
+        }
+
+        private void Hotkeys()
+        {
+
         }
 
         public bool qstop = true;
@@ -60,6 +67,31 @@ namespace BossTimer
             return null;
         }
 
+        public void BattleStart()
+        {
+            Log("Starting Timer");
+            if (currenttimer != null)
+            {
+                currenttimer.StartTimer();
+            }
+            else Log("No timer found");
+        }
+
+        public void BattleWon()
+        {
+            if (currenttimer != null)
+            {
+                currenttimer.PauseTimer();
+            }
+            else Log("No timer found");
+
+            if (currenttrigger != null)
+            {
+                currenttrigger.UpdatePB();
+            }
+            else Log("No timer found");
+            qstop = false;
+        }
 
         private void SceneChanged(UnityEngine.SceneManagement.Scene arg0, UnityEngine.SceneManagement.Scene arg1)
         {
@@ -107,29 +139,13 @@ namespace BossTimer
             {
                 Satchel.CoroutineHelper.WaitForSecondsBeforeInvoke(0.25f, () =>
                 {
-                    Log("Starting Timer");
-                    if (currenttimer != null)
-                    {
-                        currenttimer.StartTimer();
-                    }
-                    else Log("No timer found");
+                    BattleStart();
                 });
             }, 0);
             GameObject Corpse = Resources.FindObjectsOfTypeAll<GameObject>().FirstOrDefault(go => go.name == "Corpse HK Prime(Clone)");
             Corpse.LocateMyFSM("corpse").InsertCustomAction("Music", () =>
             {
-                if (currenttimer != null)
-                {
-                    currenttimer.PauseTimer();
-                }
-                else Log("No timer found");
-
-                if (currenttrigger != null)
-                {
-                    currenttrigger.UpdatePB();
-                }
-                else Log("No timer found");
-                qstop = false;
+                BattleWon();
             },0);
         }
 
@@ -145,33 +161,56 @@ namespace BossTimer
                 currenttimer.ResetTimer();
             }
             else Log("No timer found");
-            var fsm = GameObject.Find("Boss Control").LocateMyFSM("Control");
-            fsm.AddCustomAction("Battle Start", () =>
+            var fsm = GameObject.Find("Boss Control").LocateMyFSM("Control"); //Boss Control, Control, Battle Start
+            fsm.AddCustomAction("Flash Down", () =>
             {
-                Log("Starting Timer");
-                if (currenttimer != null)
-                {
-                    currenttimer.StartTimer();
-                }
-                else Log("No timer found");
+                GameObject Title = fsm.FsmVariables.GetFsmGameObject("Boss Title").Value;
+                Title.AddComponent<FaderDetection>();
+                Title.GetComponent<FaderDetection>().THETIMER = currenttimer;
 
                 var fsm2 = GameObject.Find("Absolute Radiance").LocateMyFSM("Control");
                 fsm2.InsertCustomAction("Final Impact", () =>
                 {
-                    if (currenttimer != null)
-                    {
-                        currenttimer.PauseTimer();
-                    }
-                    else Log("No timer found");
-
-                    if (currenttrigger != null)
-                    {
-                        currenttrigger.UpdatePB();
-                    }
-                    else Log("No timer found");
-                    qstop = false;
+                    BattleWon();
                 }, 0);
             });
+        }
+
+        public class FaderDetection : MonoBehaviour
+        {
+            public void FixedUpdate()
+            {
+                FadeGroup Fading = gameObject.GetComponent<FadeGroup>();
+                if(Fading != null)
+                {
+                    FieldInfo alphaField = typeof(FadeGroup).GetField(
+                        "currentAlpha",
+                        BindingFlags.NonPublic | BindingFlags.Instance
+                    );
+
+                    float ALPHA = (float)alphaField?.GetValue(Fading);
+                    Modding.Logger.Log("Current Alpha: " + ALPHA);
+
+                    if(ALPHA < 0.02)
+                    {
+                        Modding.Logger.Log("Alpha under 0.02 found");
+                        TIMER();
+                        gameObject.RemoveComponent<FaderDetection>();
+                    }
+                }
+            }
+
+            public HKTimer.Timer THETIMER = null;
+
+            private void TIMER()
+            {
+                Modding.Logger.Log("Starting Timer");
+                if (THETIMER != null)
+                {
+                    THETIMER.StartTimer();
+                }
+                else Modding.Logger.Log("No timer found");
+            }
         }
     }
 }

@@ -2,7 +2,7 @@
 
 An addon that helps timing bosses with HK Timer.
 
-For now only Absolute Radiance and Pure Vessel supported.
+For now only Absolute Radiance and Pure Vessel supported. For new bosses contact me.
 
 Requires HK Timer and Satchel.
 
